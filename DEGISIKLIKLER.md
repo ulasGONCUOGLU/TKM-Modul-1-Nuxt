@@ -1,5 +1,10 @@
 # YolKapama (web arayüzü) — Neler değişti?
 
+> **Güncelleme (Kasım 2026):** `supabase/` klasörü bu projeden kaldırıldı. SQL dosyaları artık ilgili Python projelerinde:
+> Yol Kapama → `Python_YolKapama/sql/kurulum.sql` (aşağıdaki `schema.sql`, `kavsaklar.sql`, `adm_calismalari.sql` içeriğini tek dosyada birleştirir),
+> Görüntü İşleme → `Goruntu_Isleme_API/sql/kurulum.sql`. Aşağıdaki tablo tarihsel kayıttır.
+
+
 Bu ZIP, deponuzun (`main` dalı, commit `059a4ef`) güncellenmiş hâlidir.
 `.git`, `node_modules`, `.nuxt`, `.output` ve `.env` dosyaları ZIP'te yoktur.
 

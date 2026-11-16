@@ -1,6 +1,6 @@
 // GET /api/yolkapama/ayarlar
 //
-// settings tablosunun RLS'inde HİÇ policy yok (bkz. supabase_schema
+// settings tablosunun RLS'inde HİÇ policy yok (bkz. Python_YolKapama/sql/kurulum.sql
 // SQL'i) - yani anon/authenticated ile ne okunabilir ne yazılabilir.
 // Bu route service_role ile okuyup tarayıcıya sadece ihtiyaç duyulan
 // alanı döner.

@@ -1,0 +1,18 @@
+/* Görüntü İşleme modülüne özel stiller — sadece layouts/goruntuisleme.vue import eder. */
+.gi-btn {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.9rem;
+  border-radius: 0.125rem; font-size: 0.8125rem; transition: background-color .15s, opacity .15s;
+}
+.gi-btn:disabled { opacity: .45; cursor: not-allowed; }
+.gi-btn-primary { background: rgb(var(--c-primary)); color: rgb(var(--c-on-primary)); font-weight: 600; }
+.gi-btn-primary:not(:disabled):hover { opacity: .9; }
+.gi-btn-ghost { border: 1px solid rgb(var(--c-outline-technical)); color: rgb(var(--c-on-surface)); }
+.gi-btn-ghost:not(:disabled):hover { background: rgb(var(--c-surface-variant)); }
+.gi-btn-danger { border: 1px solid rgb(var(--c-error)); color: rgb(var(--c-error)); }
+.gi-btn-danger:not(:disabled):hover { background: rgb(var(--c-error) / .12); }
+.gi-input {
+  background: rgb(var(--c-surface-container)); border: 1px solid rgb(var(--c-outline-technical));
+  color: rgb(var(--c-on-surface)); padding: 0.35rem 0.6rem; border-radius: 0.125rem; font-size: 0.8125rem;
+}
+.gi-input:focus { outline: none; border-color: rgb(var(--c-electric-blue)); }
+.gi-card { background: rgb(var(--c-surface-container)); border: 1px solid rgb(var(--c-outline-technical)); border-radius: 0.25rem; }

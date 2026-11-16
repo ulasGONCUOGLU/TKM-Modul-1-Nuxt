@@ -20,7 +20,7 @@ const modules: ModuleCard[] = [
     description: 'Görüntü tabanlı analiz modülü yakında burada olacak.',
     icon: 'image_search',
     to: '/goruntuisleme',
-    available: false
+    available: true
   }
 ]
 </script>

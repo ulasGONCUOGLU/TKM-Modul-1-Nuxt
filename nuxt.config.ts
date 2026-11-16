@@ -19,6 +19,9 @@ export default defineNuxtConfig({
     supabaseServiceRoleKey: '', // NUXT_SUPABASE_SERVICE_ROLE_KEY
     pythonApiBase: 'http://127.0.0.1:5000', // NUXT_PYTHON_API_BASE
     internalApiToken: '', // NUXT_INTERNAL_API_TOKEN (Flask ile paylaşılan gizli anahtar)
+    // Görüntü İşleme modülünün AYRI Supabase projesi (yalnızca sunucuda; analiz kayıtlarını okur/siler)
+    goruntuSupabaseUrl: '', // NUXT_GORUNTU_SUPABASE_URL
+    goruntuSupabaseServiceRoleKey: '', // NUXT_GORUNTU_SUPABASE_SERVICE_ROLE_KEY
     nominatimUserAgent: '', // NUXT_NOMINATIM_USER_AGENT (OSM politikası için uygulama kimliği)
     nominatimUrl: '', // NUXT_NOMINATIM_URL (boşsa genel OSM Nominatim; kendi sunucunuz için doldurun)
     photonUrl: '', // NUXT_PHOTON_URL (yazdıkça öneri; boşsa genel photon.komoot.io, kendi sunucunuz için doldurun)
@@ -26,14 +29,18 @@ export default defineNuxtConfig({
     // --- Tarayıcıya açık (anon key zaten public kullanım için tasarlanmıştır) ---
     public: {
       supabaseUrl: '', // NUXT_PUBLIC_SUPABASE_URL
-      supabaseAnonKey: '' // NUXT_PUBLIC_SUPABASE_ANON_KEY
+      supabaseAnonKey: '', // NUXT_PUBLIC_SUPABASE_ANON_KEY
+      // Görüntü İşleme (FastAPI) adresi. Tarayıcı doğrudan buraya bağlanır (video yükleme, MJPEG, SSE).
+      // Sunucuya geçince yalnızca bu değişken değişir: NUXT_PUBLIC_GORUNTU_API_BASE
+      goruntuApiBase: 'http://127.0.0.1:5001'
     }
   },
 
   // Modül bazlı bileşen klasörleri. pathPrefix: false sayesinde
   // <AppSidebar>, <AppHeader>, <OpsMap> gibi isimler klasör öneki almadan kullanılır.
   components: [
-    { path: '~/components/yolkapama', pathPrefix: false }
+    { path: '~/components/yolkapama', pathPrefix: false },
+    { path: '~/components/goruntuisleme', pathPrefix: false }
   ],
 
   app: {

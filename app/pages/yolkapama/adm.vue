@@ -21,7 +21,7 @@ async function fetchAdm() {
 
   if (error) {
     loadError.value = admTabloYokMu(error)
-      ? 'ADM tablosu bulunamadı. supabase/adm_calismalari.sql dosyasını Supabase SQL Editor\'de çalıştırın.'
+      ? 'ADM tablosu bulunamadı. Python_YolKapama/sql/kurulum.sql dosyasını Supabase SQL Editor\'de çalıştırın.'
       : `Veriler yüklenemedi: ${error.message}`
   } else {
     calismalar.value = (data ?? []) as unknown as AdmCalisma[]

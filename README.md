@@ -65,7 +65,7 @@ app/
   - **Harita:** OpenStreetMap (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) — ücretsiz, API anahtarı gerekmez.
   - **Uydu:** Esri World Imagery (ücretsiz, atıf gerekir; ticari/yoğun kullanımda Esri koşullarını kontrol edin).
   - **Karma:** uydu görüntüsü + yol ve yer adı etiketleri (Esri Reference katmanları).
-- **Sinyalize kavşaklar** (Katmanlar panelinde aç/kapa): `public.kavsaklar` tablosundan okunur, haritada trafik ışığı simgeleriyle gösterilir (pasif kavşakta lambalar gri; simge zoom'a göre büyür/küçülür); noktaya tıklayınca mod, adaptif/butonlu, iletişim gibi bilgiler açılır. Tablo `supabase/kavsaklar.sql` ile kurulur ve doldurulur (ayrıntı aşağıda).
+- **Sinyalize kavşaklar** (Katmanlar panelinde aç/kapa): `public.kavsaklar` tablosundan okunur, haritada trafik ışığı simgeleriyle gösterilir (pasif kavşakta lambalar gri; simge zoom'a göre büyür/küçülür); noktaya tıklayınca mod, adaptif/butonlu, iletişim gibi bilgiler açılır. Tablo `Python_YolKapama/sql/kurulum.sql` ile kurulur ve doldurulur (ayrıntı aşağıda).
 - **ADM elektrik çalışmaları** (mor, Katmanlar panelinde aç/kapa): yalnız şehir içinde, güncel ve **sinyalize kavşağı etkileyen** (alan içinde ya da 150 m yakınında) çalışmalar çizilir; devam edenler dolgulu, planlılar kesik çizgili. "Kavşağı etkilemeyenleri de göster" kutusu diğerlerini de çizer. Etkilenen kavşakta mor nabız halkası ve popup'ta uyarı çıkar; sol üstte "N sinyalize kavşak etkilenebilir (7 gün)" şeridi açılıp listelenir. Tüm çalışmalar **ADM Çalışmaları** sayfasındaki tabloda (tarih/saat, ilçe, mahalle, kavşaklar, sokaklar; iptal/tamamlananlar soluk); "Göster" düğmesi `/yolkapama?adm=<kesinti_id>` ile haritada o çalışmaya uçar. ADM'den veri alınamazsa hata mesajı hem tabloda hem ana sayfada görünür.
 - Varsayılan merkez: Denizli (37.7765, 29.0864), zoom 13.
 - Sol alt: harita hareket ettikçe güncellenen Enlem/Boylam okuması (`center-changed` event'i ile).
@@ -79,18 +79,16 @@ app/
 
 ## Backend entegrasyonu (Supabase + Flask)
 
-### 1) Supabase şemasını kurun
+### 1) Veritabanları (iki ayrı Supabase projesi) — SQL bu projede YOK
 
-`supabase/schema.sql` dosyasını Supabase Dashboard → SQL Editor'e yapıştırıp çalıştırın (`closures`, `sync_runs`, `settings` tabloları, RLS policy'leri ve `refresh_active_status()` fonksiyonu). Dosya tekrar çalıştırılabilir; hiçbir tabloyu silmez.
+Nuxt yalnızca arayüzdür; **SQL dosyaları ilgili Python projesinin içindedir** ve her biri kendi Supabase projesine, SQL Editor'de tek seferde çalıştırılır:
 
-### 1b) Sinyalize kavşakları yükleyin (isteğe bağlı)
+| Modül | Supabase projesi | Şemayı kuran dosya |
+|---|---|---|
+| Yol Kapama | 1. proje | `Python_YolKapama/sql/kurulum.sql` (closures, sync_runs, settings, kavşaklar, ADM tabloları + RLS; **temiz DB içindir**, `closures` tablosunu DROP eder) |
+| Görüntü İşleme | 2. proje (ayrı) | `Goruntu_Isleme_API/sql/kurulum.sql` (`gi_settings`, `gi_analyses`; RLS açık, politika yok) |
 
-`supabase/kavsaklar.sql` dosyasını SQL Editor'de bir kez çalıştırın: `kavsaklar` tablosunu (tarayıcıya yalnız okuma izniyle) oluşturur ve KMZ'deki 142 kavşağı ekler. Tekrar çalıştırmak güvenlidir (`kod` üzerinden günceller, çift kayıt oluşturmaz). Enlem ve boylam ayrı sütunlardadır. Yeni kavşak eklemek için aynı dosyadaki `values` listesine bir satır ekleyip yeniden çalıştırın.
-
-### 1c) ADM elektrik çalışmaları tablosu
-
-`supabase/adm_calismalari.sql` dosyasını (**`kavsaklar.sql`'den sonra**) SQL Editor'de çalıştırın: `adm_calismalari` ve `adm_sync_durumu` tablolarını (tarayıcıya yalnız okuma) kurar; tekrar çalıştırmak güvenlidir.
-Veriyi Python tarafı doldurur ("Verileri Çek" butonu). Tablo yoksa sayfa bunu açıkça söyler.
+Bağlantılar (kesikli oklar): her Python servisi kendi projesine yazar; Nuxt sunucusu **ikisine de** kendi service_role anahtarıyla bağlanır (anahtarlar tarayıcıya gitmez). Yol Kapama sayfaları ayrıca `closures` vb. tabloları tarayıcıdan **anon** anahtarla (yalnız okuma) okur.
 
 ### 2) Ortam değişkenleri
 
@@ -107,6 +105,8 @@ Doldurman gereken alanlar:
 - `NUXT_SUPABASE_SERVICE_ROLE_KEY` — aynı sayfadaki service_role/secret anahtar. **Asla** `NUXT_PUBLIC_` öneki almamalı, asla tarayıcıya sızmamalı.
 - `NUXT_PYTHON_API_BASE` — Flask'ın adresi. Yerelde varsayılan `http://127.0.0.1:5000` zaten Python backend'in `app.py`'sindeki `127.0.0.1:5000` ile eşleşir.
 - `NUXT_INTERNAL_API_TOKEN` — Python backend'in `.env`'indeki **aynı** değer.
+- `NUXT_GORUNTU_SUPABASE_URL`, `NUXT_GORUNTU_SUPABASE_SERVICE_ROLE_KEY` — **Görüntü İşleme'nin ayrı Supabase projesi**; Analizler sayfası kayıtları Nuxt sunucusu üzerinden buradan okur/siler. Anahtar yine `NUXT_PUBLIC_` öneki almaz.
+- `NUXT_PUBLIC_GORUNTU_API_BASE` — Görüntü İşleme API'sinin adresi (varsayılan `http://127.0.0.1:5001`).
 - `NUXT_NOMINATIM_USER_AGENT` — OSM politikası için uygulama kimliği (öneri: iletişim e-postası içersin).
 - `NUXT_NOMINATIM_URL` — (isteğe bağlı) kendi Nominatim sunucunuzun adresi.
 
@@ -120,11 +120,12 @@ Bu örnek sürümde kullanıcı girişi yoktur. "Verileri Çek" butonu ve "Ayarl
 
 - Uygulamayı yalnızca kendi bilgisayarınızda (`npm run dev`) veya kapalı bir ağda çalıştırın.
 - İnternete açacaksanız önüne bir koruma koyun (ör. reverse proxy'de parola, VPN) ya da Supabase Auth ile giriş ekleyin.
-- Veritabanı tarafındaki asıl koruma `supabase/schema.sql` ile sağlanır: tarayıcıdaki anon anahtar yalnızca `closures` ve `sync_runs` tablolarını **okuyabilir**; yazma ve `settings` erişimi yalnızca sunucudaki `service_role` anahtarındadır. Eski şema dosyasındaki "herkes yazabilir" politikalarını temizlemek için `schema.sql`'i bir kez çalıştırın.
+- Veritabanı tarafındaki asıl koruma `Python_YolKapama/sql/kurulum.sql` ile sağlanır: tarayıcıdaki anon anahtar yalnızca `closures` ve `sync_runs` tablolarını **okuyabilir**; yazma ve `settings` erişimi yalnızca sunucudaki `service_role` anahtarındadır.
 
 ### Veri akışı
 
 - **Tablo ve Harita sayfaları** → `closures` tablosunu tarayıcıdan doğrudan Supabase'e okuyor (`app/composables/useSupabase.ts`, anon key + RLS ile salt-okunur).
+- **Görüntü İşleme → Analizler sayfası** → `server/api/goruntuisleme/analizler/*`: ikinci Supabase projesindeki `gi_analyses` tablosunu `service_role` ile okur/siler (`server/utils/supabaseGoruntu.ts`). Python API yalnızca yazar.
 - **Ayarlar sayfası** → `settings` tablosu tarayıcıya kapalı olduğu için okuma/yazma `server/api/yolkapama/ayarlar.get.ts` ve `ayarlar.post.ts` üzerinden, `service_role` anahtarıyla (`server/utils/supabaseAdmin.ts`) yapılıyor. Giriş gerektirmez (bkz. yukarıdaki uyarı).
 - **"Verileri Çek" butonu** → `server/api/yolkapama/calistir.post.ts`, Flask'ın `/run`'ına `NUXT_INTERNAL_API_TOKEN` ile proxy yapıyor. Giriş gerektirmez (bkz. yukarıdaki uyarı). Flask hemen `run_id` döner, sayfa `sync_runs` tablosunu 3 saniyede bir polling ile izleyip durumu ("Çalışıyor..." / "Tamamlandı" / hata mesajı) günceller, başarılı olunca haritayı otomatik tazeler.
 
