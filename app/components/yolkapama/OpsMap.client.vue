@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LayerGroup, Map as LeafletMap, Marker, TileLayer } from 'leaflet'
-import type { AdmCalisma, ApproxArea, Closure, ClosureGeometry, GeocodeParca, HaritaAltlik, Kavsak, KavsakUyari } from '~/types/closure'
+import type { AdmCalisma, ApproxArea, Closure, ClosureGeometry, GeocodeParca, HaritaAltlik, Kavsak, KavsakUyari, KapamaKavsakUyari } from '~/types/closure'
 
 const props = withDefaults(
   defineProps<{
@@ -12,6 +12,9 @@ const props = withDefaults(
     kavsaklar?: Kavsak[]
     admCalismalar?: AdmCalisma[]
     kavsakUyarilari?: Record<string, KavsakUyari[]>
+    // Yol kapaması uyarıları: kavşak kodu -> kapamalar, kapama id -> kavşaklar
+    kapamaUyarilari?: Record<string, KapamaKavsakUyari[]>
+    kapamaKavsaklari?: Record<number, KapamaKavsakUyari[]>
   }>(),
   {
     center: () => [37.7765, 29.0864], // Denizli merkez
@@ -21,7 +24,9 @@ const props = withDefaults(
     baseLayer: 'harita',
     kavsaklar: () => [],
     admCalismalar: () => [],
-    kavsakUyarilari: () => ({})
+    kavsakUyarilari: () => ({}),
+    kapamaUyarilari: () => ({}),
+    kapamaKavsaklari: () => ({})
   }
 )
 
@@ -36,7 +41,7 @@ let closuresLayer: LayerGroup | null = null
 let approxLayer: LayerGroup | null = null
 let kavsakLayer: LayerGroup | null = null
 let admLayer: LayerGroup | null = null
-let kavsakMarkers: { marker: Marker; aktif: boolean; uyari: boolean }[] = []
+let kavsakMarkers: { marker: Marker; aktif: boolean; adm: boolean; kapama: boolean }[] = []
 let baseLayers: Record<string, TileLayer[]> = {}
 let leaflet: typeof import('leaflet') | null = null
 
@@ -191,11 +196,26 @@ function popupHtml(c: Closure, parca?: GeocodeParca, kesinlik?: string): string 
       ? '<div style="color:#d32f2f; margin-top:4px;">Yaklaşık konum: tam yer doğrulanamadı</div>'
       : ''
 
-  return `<div style="font-family: Inter, sans-serif; font-size: 13px; max-width: 240px;">
+  const kavsaklar = props.kapamaKavsaklari[c.id] ?? []
+  const kavsakSatiri = kavsaklar.length
+    ? `<div style="margin-top:6px; padding:6px 8px; border-left:3px solid #f97316; background:#ffedd5;">
+        <div style="color:#c2410c; font-weight:700;">🚦 Etkilenen sinyalize kavşaklar</div>
+        <ul style="margin:2px 0 0; padding-left:16px;">${kavsaklar
+          .map((k) => `<li>${escapeHtml(k.kavsak_ad)} <span style="color:#6b7a85;">(${mesafeMetni(k.mesafe_m)})</span></li>`)
+          .join('')}</ul>
+      </div>`
+    : ''
+
+  return `<div style="font-family: Inter, sans-serif; font-size: 13px; max-width: 260px;">
     <strong>${guzergah}</strong><br/>
     <span style="color:#8e909a;">${neden}</span>
-    ${parcaSatiri}${kesinlikSatiri}
+    ${parcaSatiri}${kesinlikSatiri}${kavsakSatiri}
   </div>`
+}
+
+// Kapama ile kavşak arasındaki mesafe: çok yakınsa "kapama üzerinde"
+function mesafeMetni(m: number): string {
+  return m <= 10 ? 'kapama üzerinde' : `${m} m yakın`
 }
 
 function escapeHtml(text: string): string {
@@ -313,7 +333,7 @@ function approxPopupHtml(area: ApproxArea): string {
   </div>`
 }
 
-function kavsakPopupHtml(k: Kavsak, uyarilar: KavsakUyari[] = []): string {
+function kavsakPopupHtml(k: Kavsak, uyarilar: KavsakUyari[] = [], kapamalar: KapamaKavsakUyari[] = []): string {
   const evetHayir = (v: boolean) => (v ? 'Evet' : 'Hayır')
   const satirlar: [string, string | null][] = [
     ['Bölge', k.bolge],
@@ -343,10 +363,22 @@ function kavsakPopupHtml(k: Kavsak, uyarilar: KavsakUyari[] = []): string {
           .join('')}
       </div>`
     : ''
+  const kapamaHtml = kapamalar.length
+    ? `<div style="margin-bottom:6px; padding:6px 8px; border-left:3px solid #f97316; background:#ffedd5;">
+        <div style="color:#c2410c; font-weight:700;">⛔ Yol kapaması uyarısı</div>
+        ${kapamalar
+          .map(
+            (u) => `<div style="margin-top:3px;">${escapeHtml(u.guzergah)}<br>
+            <span style="color:#6b7a85;">${escapeHtml(u.tarih)}${u.neden ? ' · ' + escapeHtml(u.neden) : ''}<br>
+            ${mesafeMetni(u.mesafe_m)}</span></div>`
+          )
+          .join('')}
+      </div>`
+    : ''
   return `<div style="font-family: Inter, sans-serif; font-size: 13px; max-width: 280px;">
     <div style="font-weight:700;">${escapeHtml(k.ad)}</div>
     <div style="color:#6b7a85; margin-bottom:4px;">Sinyalize kavşak · ${escapeHtml(k.kod)}</div>
-    ${uyariHtml}
+    ${kapamaHtml}${uyariHtml}
     <table style="border-collapse:collapse;">${html}</table>
   </div>`
 }
@@ -360,7 +392,8 @@ function kavsakBoyutu(zoom: number): [number, number] {
   return [22, 40]
 }
 
-function kavsakIcon(aktif: boolean, zoom: number, uyari = false) {
+// adm: mor halka (elektrik çalışması), kapama: turuncu halka (yol kapaması); ikisi birden olabilir
+function kavsakIcon(aktif: boolean, zoom: number, adm = false, kapama = false) {
   const [w, h] = kavsakBoyutu(zoom)
   const kirmizi = aktif ? '#ef4444' : '#8a949e'
   const sari = aktif ? '#facc15' : '#8a949e'
@@ -371,9 +404,8 @@ function kavsakIcon(aktif: boolean, zoom: number, uyari = false) {
     <circle cx="10" cy="18" r="4.2" fill="${sari}"/>
     <circle cx="10" cy="27" r="4.2" fill="${yesil}"/>
   </svg>`
-  const html = uyari
-    ? `<div class="kv-wrap" style="width:${w}px;height:${h}px;"><span class="kv-ring"></span>${svg}</div>`
-    : svg
+  const halkalar = (kapama ? '<span class="kv-ring kv-ring-kapama"></span>' : '') + (adm ? '<span class="kv-ring"></span>' : '')
+  const html = halkalar ? `<div class="kv-wrap" style="width:${w}px;height:${h}px;">${halkalar}${svg}</div>` : svg
   return leaflet!.divIcon({
     html,
     className: 'kavsak-ikon',
@@ -399,17 +431,18 @@ function renderKavsaklar() {
   for (const k of props.kavsaklar) {
     if (!Number.isFinite(k.latitude) || !Number.isFinite(k.longitude)) continue
     const aktif = k.durum === 'Aktif'
-    const uyari = !!props.kavsakUyarilari[k.kod]?.length
+    const adm = !!props.kavsakUyarilari[k.kod]?.length
+    const kapama = !!props.kapamaUyarilari[k.kod]?.length
     const marker = leaflet.marker([k.latitude, k.longitude], {
       pane: 'kavsakPane',
-      icon: kavsakIcon(aktif, zoom, uyari),
-      zIndexOffset: uyari ? 1000 : 0,
+      icon: kavsakIcon(aktif, zoom, adm, kapama),
+      zIndexOffset: adm || kapama ? 1000 : 0,
       title: k.ad,
       keyboard: true
     })
     marker.bindTooltip(escapeHtml(k.ad), { direction: 'top' })
-    marker.bindPopup(kavsakPopupHtml(k, props.kavsakUyarilari[k.kod] ?? []))
-    kavsakMarkers.push({ marker, aktif, uyari: !!props.kavsakUyarilari[k.kod]?.length })
+    marker.bindPopup(kavsakPopupHtml(k, props.kavsakUyarilari[k.kod] ?? [], props.kapamaUyarilari[k.kod] ?? []))
+    kavsakMarkers.push({ marker, aktif, adm, kapama })
     kavsakLayer.addLayer(marker)
   }
   kavsakLayer.addTo(map)
@@ -418,7 +451,7 @@ function renderKavsaklar() {
 function resizeKavsaklar() {
   if (!map || !kavsakMarkers.length) return
   const zoom = map.getZoom()
-  for (const { marker, aktif, uyari } of kavsakMarkers) marker.setIcon(kavsakIcon(aktif, zoom, uyari))
+  for (const { marker, aktif, adm, kapama } of kavsakMarkers) marker.setIcon(kavsakIcon(aktif, zoom, adm, kapama))
 }
 
 // ADM (Aydem) planlı elektrik çalışmaları: mor alanlar.
@@ -519,9 +552,16 @@ watch(
 )
 
 watch(
-  () => props.kavsakUyarilari,
+  () => [props.kavsakUyarilari, props.kapamaUyarilari],
   () => {
     if (map) renderKavsaklar()
+  }
+)
+
+watch(
+  () => props.kapamaKavsaklari,
+  () => {
+    if (map) renderClosures()
   }
 )
 
@@ -563,6 +603,13 @@ defineExpose({ zoomIn, zoomOut, flyToLocation, flyToArea, flyToGeometry })
   background: rgba(168, 85, 247, 0.18);
   animation: kv-nabiz 1.6s ease-out infinite;
   pointer-events: none;
+}
+/* Yol kapaması etkileyen kavşak: turuncu, mor halkanın dışında */
+.kv-ring-kapama {
+  inset: -11px;
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.16);
+  border-radius: 14px;
 }
 @keyframes kv-nabiz {
   0% { transform: scale(0.85); opacity: 1; }

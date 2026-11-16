@@ -1,5 +1,5 @@
 // Supabase closures/sync_runs tablolarının şekli.
-// Şema: supabase_schema_update.sql (Python backend repo'sunda)
+// Şema: Python_YolKapama/sql/kurulum.sql
 
 export interface AiResult {
   location_type?: string | null
@@ -108,7 +108,7 @@ export interface ApproxArea {
   items: Closure[]
 }
 
-// Sinyalize kavşak (tablo: public.kavsaklar, kaynak: supabase/kavsaklar.sql)
+// Sinyalize kavşak (tablo: public.kavsaklar, kaynak: Python_YolKapama/sql/kurulum.sql)
 export interface Kavsak {
   kod: string
   ad: string
@@ -131,7 +131,7 @@ export type HaritaAltlik = 'harita' | 'uydu' | 'karma'
 
 // ---------------------------------------------------------------
 // ADM (Aydem) Elektrik planlı çalışmaları (tablo: public.adm_calismalari)
-// Şema: supabase/adm_calismalari.sql — veriyi Python "Verileri Çek" doldurur.
+// Şema: Python_YolKapama/sql/kurulum.sql — veriyi Python "Verileri Çek" doldurur.
 // ---------------------------------------------------------------
 export type AdmDurumKodu = 'planlandi' | 'devam_ediyor' | 'tamamlandi' | 'iptal' | 'bilinmiyor'
 
@@ -191,4 +191,15 @@ export interface KavsakUyari {
   iliski: 'icinde' | 'yakin'
   mesafe_m: number
   devam_ediyor: boolean
+}
+
+// Aktif yol kapaması ile sinyalize kavşak ilişkisi: kapama geometrisinin 50 m yakınında
+export interface KapamaKavsakUyari {
+  closure_id: number
+  kavsak_kod: string
+  kavsak_ad: string
+  guzergah: string
+  neden: string
+  tarih: string
+  mesafe_m: number
 }

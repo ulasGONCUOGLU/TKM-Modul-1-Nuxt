@@ -100,11 +100,26 @@ const kavsakUyarilari = computed(() =>
   showAdm.value ? admKavsakUyarilari(admCalismalar.value, admSimdi.value) : {}
 )
 
+// Aktif yol kapamalarının 50 m yakınındaki sinyalize kavşaklar (her zaman hesaplanır)
+const kapamaEslesme = computed(() => kapamaKavsakEslesmesi(allClosures.value, kavsaklar.value))
+const kapamaUyariListesi = computed(() =>
+  allClosures.value
+    .filter((c) => kapamaEslesme.value.kapamayaGore[c.id]?.length)
+    .map((c) => ({ closure: c, kavsaklar: kapamaEslesme.value.kapamayaGore[c.id]! }))
+)
+const kapamaUyariKavsakSayisi = computed(() => Object.keys(kapamaEslesme.value.kavsagaGore).length)
+const kapamaUyariAcik = ref(false)
+
+function kapamaGoster(c: Closure) {
+  if (c.geometry) mapRef.value?.flyToGeometry(c.geometry)
+}
+
 // Sinyalize kavşak katmanı kapalı olsa bile etkilenebilecek kavşaklar uyarı için gösterilir
 const kavsakVisible = computed(() => {
   if (showKavsak.value) return kavsaklar.value
   const uyarili = kavsakUyarilari.value
-  return kavsaklar.value.filter((k) => uyarili[k.kod]?.length)
+  const kapamali = kapamaEslesme.value.kavsagaGore
+  return kavsaklar.value.filter((k) => uyarili[k.kod]?.length || kapamali[k.kod]?.length)
 })
 
 // Önümüzdeki 7 gün içinde (ya da şu an devam eden) kavşağı etkileyebilecek çalışmalar
@@ -141,7 +156,7 @@ async function fetchAdm() {
 
   if (error) {
     admError.value = admTabloYokMu(error)
-      ? 'ADM tablosu bulunamadı. supabase/adm_calismalari.sql dosyasını çalıştırın.'
+      ? 'ADM tablosu bulunamadı. Python_YolKapama/sql/kurulum.sql dosyasını çalıştırın.'
       : 'ADM çalışmaları yüklenemedi.'
   } else {
     admCalismalar.value = (data ?? []) as unknown as AdmCalisma[]
@@ -205,7 +220,7 @@ async function fetchKavsaklar() {
   if (error) {
     // Tablo henüz oluşturulmamışsa anlaşılır bir mesaj göster
     kavsakError.value = /relation|does not exist|schema cache|42P01|PGRST205/i.test(`${error.code} ${error.message}`)
-      ? 'Kavşak tablosu bulunamadı. supabase/kavsaklar.sql dosyasını Supabase SQL Editor\'de çalıştırın.'
+      ? 'Kavşak tablosu bulunamadı. Python_YolKapama/sql/kurulum.sql dosyasını Supabase SQL Editor\'de çalıştırın.'
       : 'Kavşaklar yüklenemedi.'
     return
   }
@@ -213,7 +228,7 @@ async function fetchKavsaklar() {
 }
 
 watch([baseLayer, showKavsak, showAdm, showAdmHepsi], saveLayerPrefs)
-// Kavşak listesi hem kavşak katmanı hem ADM uyarıları (kavşak simgesi) için gerekir
+// Kavşak listesi kavşak katmanı, ADM ve yol kapaması uyarıları için gerekir (bir kez çekilir)
 watch([showKavsak, showAdm], ([k, a]) => {
   if (k || a) fetchKavsaklar()
   else kavsakError.value = ''
@@ -755,7 +770,7 @@ async function focusFromQuery() {
 onMounted(async () => {
   document.addEventListener('click', onDocumentClick)
   loadLayerPrefs() // kavşak/ADM açıksa watch verileri çeker
-  if (showAdm.value || showKavsak.value) fetchKavsaklar() // ADM açık varsayılan: watch ilk değerde tetiklenmez
+  fetchKavsaklar() // yol kapaması uyarıları için her zaman gerekir
   await fetchAdm()
   if (window.innerWidth < 640) layersOpen.value = false // dar ekranda kapalı başla
   await fetchMapClosures()
@@ -858,14 +873,63 @@ onBeforeUnmount(() => {
         :kavsaklar="kavsakVisible"
         :adm-calismalar="admMapList"
         :kavsak-uyarilari="kavsakUyarilari"
+        :kapama-uyarilari="kapamaEslesme.kavsagaGore"
+        :kapama-kavsaklari="kapamaEslesme.kapamayaGore"
         @center-changed="onCenterChanged"
       />
 
       <!-- Sol üst: uyarı şeritleri (ADM elektrik çalışması + konumu belirlenemeyen kapamalar) -->
       <div
-        v-if="unlocatedClosures.length || admUyariListesi.length"
+        v-if="unlocatedClosures.length || admUyariListesi.length || kapamaUyariListesi.length"
         class="absolute top-4 left-4 z-[450] w-[min(24rem,calc(100%-2rem))] flex flex-col gap-2"
       >
+        <!-- Yol kapaması: aktif kapamanın 50 m yakınındaki sinyalize kavşaklar -->
+        <template v-if="kapamaUyariListesi.length">
+          <button
+            type="button"
+            class="w-full text-left flex items-center gap-2 bg-surface-container-highest border border-[#f97316]/70 text-on-surface font-label-sm text-label-sm px-3 py-2 rounded shadow-[0_4px_12px_rgba(0,0,0,0.5)] hover:bg-surface-variant transition-colors"
+            :aria-expanded="kapamaUyariAcik"
+            @click="kapamaUyariAcik = !kapamaUyariAcik"
+          >
+            <span class="material-symbols-outlined text-[18px] text-[#f97316]">block</span>
+            <span class="flex-1">
+              Yol kapaması: <strong>{{ kapamaUyariKavsakSayisi }}</strong> sinyalize kavşak etkileniyor
+              <span class="text-on-surface-variant">({{ kapamaUyariListesi.length }} kapama, {{ KAPAMA_KAVSAK_ESIK_M }} m)</span>
+            </span>
+            <span class="material-symbols-outlined text-[18px]">{{ kapamaUyariAcik ? 'expand_less' : 'expand_more' }}</span>
+          </button>
+
+          <div
+            v-if="kapamaUyariAcik"
+            class="bg-surface-container-low border border-outline-technical rounded shadow-[0_4px_12px_rgba(0,0,0,0.5)] max-h-[50vh] overflow-auto"
+          >
+            <div
+              v-for="(item, i) in kapamaUyariListesi"
+              :key="item.closure.id"
+              class="px-3 py-2 flex flex-col gap-1 border-l-4 border-[#f97316]"
+              :class="i % 2 === 0 ? 'bg-zebra' : 'bg-surface-container-low'"
+            >
+              <span class="font-data-tabular text-data-tabular text-on-background">{{ item.closure.guzergah_raw }}</span>
+              <span class="font-label-sm text-label-sm text-on-surface-variant">
+                {{ formatTarih(item.closure) }} · {{ item.closure.kapanma_nedeni_raw }}
+              </span>
+              <span class="flex flex-wrap gap-1">
+                <span
+                  v-for="k in item.kavsaklar"
+                  :key="k.kavsak_kod"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#f97316]/50 bg-[#f97316]/10 font-label-sm text-[11px] text-on-surface"
+                >🚦 {{ k.kavsak_ad }} <span class="text-on-surface-variant">{{ k.mesafe_m <= 10 ? 'üzerinde' : `${k.mesafe_m} m` }}</span></span>
+              </span>
+              <button
+                v-if="item.closure.geometry"
+                type="button"
+                class="self-start font-label-sm text-label-sm text-primary hover:underline"
+                @click="kapamaGoster(item.closure)"
+              >Haritada göster</button>
+            </div>
+          </div>
+        </template>
+
         <!-- ADM: önümüzdeki 7 günde sinyalize kavşağı etkileyebilecek elektrik çalışmaları -->
         <template v-if="admUyariListesi.length">
           <button
