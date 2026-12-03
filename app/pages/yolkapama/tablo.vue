@@ -22,7 +22,9 @@ async function fetchClosures() {
   if (error) {
     loadError.value = `Veriler yüklenemedi: ${error.message}`
   } else {
-    closures.value = (data ?? []) as Closure[]
+    // Diğer ilçelerin kayıtları DB'de durur ama AI/konum işlenmez; tabloda gösterilmez
+    const { izleniyorMu } = useIzlenenIlce()
+    closures.value = ((data ?? []) as Closure[]).filter(izleniyorMu)
   }
 
   loading.value = false

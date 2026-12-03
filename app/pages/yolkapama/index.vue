@@ -76,7 +76,8 @@ const layersOpen = ref(true)
 
 // ---- ADM (Aydem) planlı elektrik çalışmaları ----
 // Varsayılan: açık; haritada yalnızca sinyalize kavşağı etkileyebilecek (alanın içinde ya da
-// 150 m yakınında) güncel çalışmalar çizilir. Diğerleri yalnızca "ADM Çalışmaları" tablosunda.
+// 150 m yakınında) BUGÜN ve YARIN yapılacak çalışmalar çizilir (ADM gün gelince iptal edebiliyor).
+// Önümüzdeki 7 gün sol üstteki uyarı listesinde önden haber olarak durur; diğerleri "ADM Çalışmaları" tablosunda.
 const showAdm = ref(true)
 const showAdmHepsi = ref(false)
 const admCalismalar = ref<AdmCalisma[]>([])
@@ -181,7 +182,10 @@ const admSyncUyari = computed(() => {
 })
 
 function admGoster(c: AdmCalisma) {
-  if (c.geometry) mapRef.value?.flyToGeometry(c.geometry)
+  if (!c.geometry) return
+  // Yarından sonraki çalışma haritada çizili değil: seçilince yalnız o çizilsin
+  if (!admYakinGundeMi(c, admSimdi.value)) focusAdm.value = c
+  mapRef.value?.flyToGeometry(c.geometry)
 }
 
 function loadLayerPrefs() {
@@ -541,7 +545,9 @@ async function fetchMapClosures() {
     .eq('active', true)
 
   if (!error) {
-    allClosures.value = (data ?? []) as Closure[]
+    // Diğer ilçelerin kayıtları DB'de durur ama AI/konum işlenmez; ekranda gösterilmez
+    const { izleniyorMu } = useIzlenenIlce()
+    allClosures.value = ((data ?? []) as Closure[]).filter(izleniyorMu)
   }
 }
 
@@ -959,6 +965,11 @@ onBeforeUnmount(() => {
               <span class="font-data-tabular text-data-tabular text-on-background">
                 {{ admTarih(c) }} · {{ admSaat(c) }}
                 <span v-if="c.durum_kodu === 'devam_ediyor'" class="text-[#a855f7] font-bold">· devam ediyor</span>
+                <span
+                  v-else-if="!admYakinGundeMi(c, admSimdi)"
+                  class="text-on-surface-variant"
+                  title="Yarından sonraki çalışmalar haritada çizilmez; ADM gün gelince iptal edebilir"
+                >· ileri tarihli</span>
               </span>
               <span class="font-label-sm text-label-sm text-on-surface-variant">
                 {{ c.ilce }}{{ c.mahalleler.length ? ' / ' + c.mahalleler.join(', ') : '' }} · {{ c.neden }}
@@ -1182,20 +1193,20 @@ onBeforeUnmount(() => {
                 <label class="flex items-center gap-2 cursor-pointer font-label-sm text-label-sm text-on-surface">
                   <input v-model="showAdm" type="checkbox" class="accent-[#a855f7]">
                   <span class="inline-block w-3 h-3 rounded-sm border-2 border-[#a855f7] bg-[#a855f7]/30" aria-hidden="true" />
-                  <span class="flex-1">ADM elektrik çalışmaları</span>
+                  <span class="flex-1">ADM elektrik çalışmaları <span class="text-on-surface-variant text-[11px]">(bugün + yarın)</span></span>
                   <span v-if="admLoading" class="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
                   <span v-else-if="showAdm" class="text-on-surface-variant">{{ admMapList.length }}</span>
                 </label>
                 <label
                   v-if="showAdm"
                   class="flex items-start gap-2 cursor-pointer font-label-sm text-[11px] text-on-surface-variant pl-5"
-                  title="Varsayılan: yalnızca sinyalize kavşağı etkileyebilecek çalışmalar çizilir"
+                  title="Varsayılan: yalnızca sinyalize kavşağı etkileyebilecek bugün/yarın çalışmaları çizilir"
                 >
                   <input v-model="showAdmHepsi" type="checkbox" class="accent-[#a855f7] mt-0.5">
                   Kavşağı etkilemeyenleri de göster
                 </label>
                 <p v-if="showAdm && !admMapList.length && !admLoading && !admError" class="mt-0 mb-0 pl-5 font-label-sm text-[11px] text-on-surface-variant">
-                  Haritada gösterilecek güncel çalışma yok.
+                  Bugün ve yarın için haritada gösterilecek çalışma yok.
                 </p>
                 <p v-if="admError" class="mt-0 mb-0 pl-5 font-label-sm text-[11px] text-danger-soft">{{ admError }}</p>
               </div>

@@ -58,10 +58,20 @@ export function admGuncelMi(c: AdmCalisma, simdi = Date.now()): boolean {
   return new Date(c.planlanan_bitis).getTime() + 6 * 3600_000 >= simdi
 }
 
-// Haritada çizilsin mi? Güncel + şehir içinde + alanı var; varsayılan olarak yalnızca
+// Bugün ya da yarın (Türkiye saatiyle) yapılacak mı? ADM ~1 hafta önceden planlıyor ama
+// gün gelince iptal edebiliyor; haritada yalnızca bugün ve yarın gösterilir (7 günlük
+// liste önden haber için ayrıca durur). Devam eden çalışma her zaman dahildir.
+export function admYakinGundeMi(c: AdmCalisma, simdi = Date.now()): boolean {
+  if (!admGuncelMi(c, simdi)) return false
+  if (c.durum_kodu === 'devam_ediyor' || !c.planlanan_baslangic) return true
+  const yarin = anahtarFormat.format(new Date(simdi + 24 * 3600_000))
+  return anahtarFormat.format(new Date(c.planlanan_baslangic)) <= yarin
+}
+
+// Haritada çizilsin mi? Bugün/yarın + şehir içinde + alanı var; varsayılan olarak yalnızca
 // sinyalize kavşağı etkileyenler, "hepsi" açıksa diğerleri de.
 export function admHaritadaMi(c: AdmCalisma, hepsi: boolean, simdi = Date.now()): boolean {
-  if (!c.geometry || !c.sehir_ici || !admGuncelMi(c, simdi)) return false
+  if (!c.geometry || !c.sehir_ici || !admYakinGundeMi(c, simdi)) return false
   return hepsi || c.kavsak_sayisi > 0
 }
 
@@ -69,13 +79,13 @@ export function admYeniMi(c: AdmCalisma, simdi = Date.now()): boolean {
   return simdi - new Date(c.ilk_gorulme).getTime() < 24 * 3600_000
 }
 
-// Kavşak kodu -> o kavşağı etkileyebilecek güncel çalışmalar (haritada uyarı için)
+// Kavşak kodu -> o kavşağı bugün/yarın etkileyebilecek çalışmalar (haritada uyarı için)
 export function admKavsakUyarilari(liste: AdmCalisma[], simdi = Date.now()): Record<string, KavsakUyari[]> {
   const sonuc: Record<string, KavsakUyari[]> = {}
   // Erken tarihli çalışma önce gelsin
   const sirali = [...liste].sort((a, b) => (a.planlanan_baslangic ?? '').localeCompare(b.planlanan_baslangic ?? ''))
   for (const c of sirali) {
-    if (!admGuncelMi(c, simdi) || !c.kavsak_sayisi) continue
+    if (!admYakinGundeMi(c, simdi) || !c.kavsak_sayisi) continue
     for (const k of c.etkilenen_kavsaklar) {
       ;(sonuc[k.kod] ??= []).push({
         id: c.kesinti_id,

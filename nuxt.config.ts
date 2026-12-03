@@ -32,7 +32,10 @@ export default defineNuxtConfig({
       supabaseAnonKey: '', // NUXT_PUBLIC_SUPABASE_ANON_KEY
       // Görüntü İşleme (FastAPI) adresi. Tarayıcı doğrudan buraya bağlanır (video yükleme, MJPEG, SSE).
       // Sunucuya geçince yalnızca bu değişken değişir: NUXT_PUBLIC_GORUNTU_API_BASE
-      goruntuApiBase: 'http://127.0.0.1:5001'
+      goruntuApiBase: 'http://127.0.0.1:5001',
+      // Yol kapamada izlenen ilçeler (virgülle; "*" = hepsi). Diğer ilçelerin kayıtları DB'de durur
+      // ama ekranda gösterilmez. Python'daki YOL_KAPAMA_ILCELER ile aynı tutun: NUXT_PUBLIC_YOL_KAPAMA_ILCELER
+      yolKapamaIlceler: 'Merkezefendi,Pamukkale'
     }
   },
 
